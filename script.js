@@ -1364,7 +1364,7 @@ function update(frameTime, lag) {
 				}
 				// Keep the sender's velocity and gravity, mapping only the comet's
 				// vertical displacement to the receiver's stage.
-				if (star.heavy && star.flightScale !== 1) {
+				if (star.flightScale !== 1) {
 					star.y = star.prevY + (star.y - star.prevY) * star.flightScale;
 				}
 				
@@ -2128,6 +2128,8 @@ const Star = {
 		
 		instance.visible = true;
 		instance.heavy = false;
+		// Recycled particles, including heavy lantern embers, start in local units.
+		instance.flightScale = 1;
 		instance.x = x;
 		instance.y = y;
 		instance.prevX = x;
