@@ -16,13 +16,12 @@
 		};
 		stream.onmessage = event => {
 			if (document.hidden || !isRunning()) return;
-			for (const [x, y, type, seed] of JSON.parse(event.data)) {
-				launchShellFromConfig({ x: x * mainStage.width, y: y * mainStage.height }, type, seed);
-			}
+			for (const point of JSON.parse(event.data)) launchAt(...point);
 		};
 	}
 
-	// Batch drag points in order, without changing the original pointer event handlers.
+	// Send the first point immediately. While a POST is in flight, collect the
+	// next drag points in order and drain them as soon as the reply arrives.
 	async function flush() {
 		if (!id || sending || !pending.length) return;
 		sending = true;
@@ -38,14 +37,14 @@
 			// A lost connection should not interrupt local fireworks.
 		} finally {
 			sending = false;
-			if (pending.length) setTimeout(flush, 16);
+			flush();
 		}
 	}
 
-	window.shareLaunch = (x, y, type, seed) => {
+	window.shareLaunch = (x, y, type, seed, size, flightTime) => {
 		if (pending.length === 128) pending.shift();
-		pending.push([x, y, type, seed]);
-		if (pending.length === 1 && !sending) setTimeout(flush, 16);
+		pending.push([x, y, type, seed, size, flightTime]);
+		flush();
 	};
 	connect();
 })();

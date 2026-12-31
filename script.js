@@ -909,10 +909,11 @@ function getRandomShellSize() {
 }
 
 
-// Only local presses choose a pool. Remote launches already carry their type.
-function launchShellFromConfig(event, remoteType, seed = Math.floor(Math.random() * 2 ** 32)) {
-	let type = remoteType ?? (event?.button === 2 ? MyMath.randomChoice(SpecialShells.names) : shellNameSelector());
-	if (!remoteType && type === 'Random') {
+// Only local presses choose a pool and publish the launch.
+function launchShellFromConfig(event) {
+	const seed = Math.floor(Math.random() * 2 ** 32);
+	let type = event?.button === 2 ? MyMath.randomChoice(SpecialShells.names) : shellNameSelector();
+	if (type === 'Random') {
 		do {
 			type = randomShellName();
 		} while (IS_HEADER && fastShellBlacklist.includes(type));
@@ -920,12 +921,18 @@ function launchShellFromConfig(event, remoteType, seed = Math.floor(Math.random(
 	if (!Object.hasOwn(shellTypes, type)) return;
 	const x = event ? event.x / mainStage.width : getRandomShellPositionH();
 	const y = event ? event.y / mainStage.height : 1 - getRandomShellPositionV();
-	withShellRandom(seededRandom(seed), () => {
-		const shell = new Shell(shellTypes[type](shellSizeSelector()));
+	const size = shellSizeSelector();
+	const flightTime = launchAt(x, y, type, seed, size);
+	if (event) window.shareLaunch?.(x, y, type, seed, size, flightTime);
+}
+
+function launchAt(x, y, type, seed, size, flightTime) {
+	return withShellRandom(seededRandom(seed), () => {
+		const shell = new Shell(shellTypes[type](size));
 		shell.type = type;
-		shell.launch(x, 1 - y);
+		shell.launch(x, 1 - y, flightTime);
+		return shell.comet.fullLife;
 	});
-	if (event && !remoteType) window.shareLaunch?.(x, y, type, seed);
 }
 
 
@@ -1233,6 +1240,8 @@ window.addEventListener('blur', () => {
 window.addEventListener('keydown', handleKeydown);
 
 
+let gpuRenderer = null;
+
 // Account for window resize and custom scale changes.
 function handleResize() {
 	const w = window.innerWidth;
@@ -1244,6 +1253,7 @@ function handleResize() {
 	appNodes.stageContainer.style.width = containerW + 'px';
 	appNodes.stageContainer.style.height = containerH + 'px';
 	stages.forEach(stage => stage.resize(containerW, containerH));
+	gpuRenderer?.resize();
 	// Account for scale
 	const scaleFactor = scaleFactorSelector();
 	stageW = containerW / scaleFactor;
@@ -1352,6 +1362,11 @@ function update(frameTime, lag) {
 					star.x += Math.sin(star.spinAngle) * star.spinRadius * speed;
 					star.y += Math.cos(star.spinAngle) * star.spinRadius * speed;
 				}
+				// Keep the sender's velocity and gravity, mapping only the comet's
+				// vertical displacement to the receiver's stage.
+				if (star.heavy && star.flightScale !== 1) {
+					star.y = star.prevY + (star.y - star.prevY) * star.flightScale;
+				}
 				
 				if (star.sparkFreq) {
 					star.sparkTimer -= timeStep;
@@ -1415,7 +1430,6 @@ function render(speed) {
 	const { dpr } = mainStage;
 	const width = stageW;
 	const height = stageH;
-	const trailsCtx = trailsStage.ctx;
 	const mainCtx = mainStage.ctx;
 	
 	if (skyLightingSelector() !== SKY_LIGHT_NONE) {
@@ -1423,15 +1437,47 @@ function render(speed) {
 	}
 	
 	// Account for high DPI screens, and custom scale factor.
-	const scaleFactor = scaleFactorSelector();
-	trailsCtx.scale(dpr * scaleFactor, dpr * scaleFactor);
-	mainCtx.scale(dpr * scaleFactor, dpr * scaleFactor);
+	const scale = dpr * scaleFactorSelector();
+	const opacity = store.state.config.longExposure ? 0.0025 : 0.175 * speed;
+	if (gpuRenderer) {
+		gpuRenderer.draw(scale, opacity);
+	} else {
+		drawCanvasTrails(scale, opacity, width, height);
+	}
+
+	// Both paths use the original separate foreground, composited with CSS lighten.
+	mainCtx.scale(scale, scale);
+	mainCtx.clearRect(0, 0, width, height);
+	mainCtx.strokeStyle = '#fff';
+	mainCtx.lineWidth = 1;
+	mainCtx.beginPath();
+	COLOR_CODES.forEach(color => {
+		Star.active[color].forEach(star => {
+			if (star.visible) {
+				mainCtx.moveTo(star.x, star.y);
+				mainCtx.lineTo(star.x - star.speedX * 1.6, star.y - star.speedY * 1.6);
+			}
+		});
+	});
+	mainCtx.stroke();
+
+	if (speedBarOpacity) {
+		const speedBarHeight = 6;
+		mainCtx.globalAlpha = speedBarOpacity;
+		mainCtx.fillStyle = COLOR.Blue;
+		mainCtx.fillRect(0, height - speedBarHeight, width * simSpeed, speedBarHeight);
+		mainCtx.globalAlpha = 1;
+	}
+	mainCtx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+function drawCanvasTrails(scale, opacity, width, height) {
+	const trailsCtx = trailsStage.ctx;
+	trailsCtx.scale(scale, scale);
 	
 	trailsCtx.globalCompositeOperation = 'source-over';
-	trailsCtx.fillStyle = `rgba(0, 0, 0, ${store.state.config.longExposure ? 0.0025 : 0.175 * speed})`;
+	trailsCtx.fillStyle = `rgba(0, 0, 0, ${opacity})`;
 	trailsCtx.fillRect(0, 0, width, height);
-	
-	mainCtx.clearRect(0, 0, width, height);
 	
 	// Draw queued burst flashes
 	// These must also be drawn using source-over due to Safari. Seems rendering the gradients using lighten draws large black boxes instead.
@@ -1456,9 +1502,6 @@ function render(speed) {
 	// Draw stars
 	trailsCtx.lineWidth = Star.drawWidth;
 	trailsCtx.lineCap = isLowQuality ? 'square' : 'round';
-	mainCtx.strokeStyle = '#fff';
-	mainCtx.lineWidth = 1;
-	mainCtx.beginPath();
 	COLOR_CODES.forEach(color => {
 		const stars = Star.active[color];
 		trailsCtx.strokeStyle = color;
@@ -1467,14 +1510,10 @@ function render(speed) {
 			if (star.visible) {
 				trailsCtx.moveTo(star.x, star.y);
 				trailsCtx.lineTo(star.prevX, star.prevY);
-				mainCtx.moveTo(star.x, star.y);
-				mainCtx.lineTo(star.x - star.speedX * 1.6, star.y - star.speedY * 1.6);
 			}
 		});
 		trailsCtx.stroke();
 	});
-	mainCtx.stroke();
-
 	// Draw sparks
 	trailsCtx.lineWidth = Spark.drawWidth;
 	trailsCtx.lineCap = 'butt';
@@ -1488,20 +1527,7 @@ function render(speed) {
 		});
 		trailsCtx.stroke();
 	});
-	
-	
-	// Render speed bar if visible
-	if (speedBarOpacity) {
-		const speedBarHeight = 6;
-		mainCtx.globalAlpha = speedBarOpacity;
-		mainCtx.fillStyle = COLOR.Blue;
-		mainCtx.fillRect(0, height - speedBarHeight, width * simSpeed, speedBarHeight);
-		mainCtx.globalAlpha = 1;
-	}
-	
-	
 	trailsCtx.setTransform(1, 0, 0, 1, 0, 0);
-	mainCtx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
 
@@ -1736,7 +1762,7 @@ class Shell {
 		}
 	}
 	
-	launch(position, launchHeight) {
+	launch(position, launchHeight, flightTime) {
 		const width = stageW;
 		const height = stageH;
 		// Distance from sides of screen to keep shells.
@@ -1759,7 +1785,15 @@ class Shell {
 		const launchDistance = launchY - burstY;
 		// Using a custom power curve to approximate Vi needed to reach launchDistance under gravity and air drag.
 		// Magic numbers came from testing.
-		const launchVelocity = Math.pow(launchDistance * 0.04, 0.64);
+		const msPerVelocity = this.horsetail ? 100 : 400;
+		let launchVelocity = Math.pow(launchDistance * 0.04, 0.64);
+		let flightScale = 1;
+		// Invert the original flight curve to recover the sender's distance.
+		if (flightTime > 0 && flightTime !== launchVelocity * msPerVelocity) {
+			launchVelocity = flightTime / msPerVelocity;
+			const senderDistance = Math.pow(launchVelocity, 1 / 0.64) / 0.04;
+			flightScale = launchDistance / senderDistance;
+		}
 		
 		const comet = this.comet = Star.add(
 			launchX,
@@ -1768,11 +1802,12 @@ class Shell {
 			Math.PI,
 			launchVelocity * (this.horsetail ? 1.2 : 1),
 			// Hang time is derived linearly from Vi; exact number came from testing
-			launchVelocity * (this.horsetail ? 100 : 400)
+			flightTime ?? launchVelocity * msPerVelocity
 		);
 		
 		// making comet "heavy" limits air drag
 		comet.heavy = true;
+		comet.flightScale = flightScale;
 		// comet spark trail
 		comet.spinRadius = 0.32 + 0.53 * shellRandom();
 		comet.sparkFreq = 32 / quality;
@@ -2023,7 +2058,8 @@ class Shell {
 			// when a value too small is given though, so instead of basing it on proportions, we just
 			// look at the difference in size and map it to a range known to sound good.
 			const maxDiff = 2;
-			const sizeDifferenceFromMaxSize = Math.min(maxDiff, shellSizeSelector() - this.shellSize);
+			// A manual launch uses the sender's selected size, even on a smaller device.
+			const sizeDifferenceFromMaxSize = this.type ? 0 : Math.min(maxDiff, shellSizeSelector() - this.shellSize);
 			const soundScale = (1 - sizeDifferenceFromMaxSize / maxDiff) * 0.3 + 0.7;
 			soundManager.playSound('burst', soundScale);
 		}
@@ -2343,4 +2379,12 @@ const soundManager = {
 
 // Start immediately. Audio loads in the background.
 init();
+document.documentElement.dataset.renderer = 'canvas';
+// ?renderer=canvas keeps the original path available for comparison.
+if (new URLSearchParams(location.search).get('renderer') !== 'canvas' && navigator.gpu) {
+	createWebGPURenderer().then(renderer => {
+		gpuRenderer = renderer;
+		document.documentElement.dataset.renderer = 'webgpu';
+	}).catch(error => console.warn('Using Canvas 2D:', error.message));
+}
 if (!IS_HEADER) soundManager.preload().catch(() => {});

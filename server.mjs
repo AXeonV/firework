@@ -25,10 +25,12 @@ const allowedShells = new Set([
 ]);
 const unit = n => Number.isFinite(n) && n >= 0 && n <= 1;
 function validLaunch(p) {
-	if (!Array.isArray(p) || p.length !== 4) return false;
-	const [x, y, type, seed] = p;
+	if (!Array.isArray(p) || p.length !== 6) return false;
+	const [x, y, type, seed, size, flightTime] = p;
 	return unit(x) && unit(y) && allowedShells.has(type) &&
-		Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff;
+		Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff &&
+		Number.isFinite(size) && size >= 0 && size <= 5 &&
+		Number.isFinite(flightTime) && flightTime >= 0 && flightTime <= 20000;
 }
 
 export function createFireworkServer() {
