@@ -56,7 +56,10 @@ const COLOR = {
 	Blue: '#1e7fff',
 	Purple: '#e60aff',
 	Gold: '#ffbf36',
-	White: '#ffffff'
+	White: '#ffffff',
+	Ice: '#65eaff',
+	Rose: '#ff70ae',
+	Amber: '#ff782b'
 };
 
 // Special invisible color (not rendered, and therefore not in COLOR map)
@@ -526,9 +529,35 @@ COLOR_CODES.forEach(hex => {
 	};
 });
 
+// Each launch keeps its own random stream, including the later burst. Never
+// replace Math.random: simultaneous fireworks, audio and the frame loop are independent.
+function seededRandom(seed) {
+	// Mulberry32
+	return () => {
+		seed = (seed + 0x6D2B79F5) >>> 0;
+		let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+		t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+let shellRandom = Math.random;
+function withShellRandom(random, generate) {
+	const previous = shellRandom;
+	const previousColor = lastColor;
+	shellRandom = random;
+	lastColor = undefined;
+	try {
+		return generate();
+	} finally {
+		shellRandom = previous;
+		lastColor = previousColor;
+	}
+}
+
 // Get a random color.
 function randomColorSimple() {
-	return COLOR_CODES[Math.random() * COLOR_CODES.length | 0];
+	return COLOR_CODES[shellRandom() * COLOR_CODES.length | 0];
 }
 
 // Get a random color, with some customization options available.
@@ -540,7 +569,7 @@ function randomColor(options) {
 	let color = randomColorSimple();
 	
 	// limit the amount of white chosen randomly
-	if (limitWhite && color === COLOR.White && Math.random() < 0.6) {
+	if (limitWhite && color === COLOR.White && shellRandom() < 0.6) {
 		color = randomColorSimple();
 	}
 	
@@ -560,7 +589,7 @@ function randomColor(options) {
 }
 
 function whiteOrGold() {
-	return Math.random() < 0.5 ? COLOR.Gold : COLOR.White;
+	return shellRandom() < 0.5 ? COLOR.Gold : COLOR.White;
 }
 
 
@@ -571,13 +600,13 @@ function makePistilColor(shellColor) {
 
 // Unique shell types
 const crysanthemumShell = (size=1) => {
-	const glitter = Math.random() < 0.25;
-	const singleColor = Math.random() < 0.72;
+	const glitter = shellRandom() < 0.25;
+	const singleColor = shellRandom() < 0.72;
 	const color = singleColor ? randomColor({ limitWhite: true }) : [randomColor(), randomColor({ notSame: true })];
-	const pistil = singleColor && Math.random() < 0.42;
+	const pistil = singleColor && shellRandom() < 0.42;
 	const pistilColor = pistil && makePistilColor(color);
-	const secondColor = singleColor && (Math.random() < 0.2 || color === COLOR.White) ? pistilColor || randomColor({ notColor: color, limitWhite: true }) : null;
-	const streamers = !pistil && color !== COLOR.White && Math.random() < 0.42;
+	const secondColor = singleColor && (shellRandom() < 0.2 || color === COLOR.White) ? pistilColor || randomColor({ notColor: color, limitWhite: true }) : null;
+	const streamers = !pistil && color !== COLOR.White && shellRandom() < 0.42;
 	let starDensity = glitter ? 1.1 : 1.25;
 	if (isLowQuality) starDensity *= 0.8;
 	if (isHighQuality) starDensity = 1.2;
@@ -606,7 +635,7 @@ const ghostShell = (size=1) => {
 	let ghostColor = randomColor({ notColor: COLOR.White });
 	// Always use streamers, and sometimes a pistil
 	shell.streamers = true;
-	const pistil = Math.random() < 0.42;
+	const pistil = shellRandom() < 0.42;
 	const pistilColor = pistil && makePistilColor(ghostColor);
 	// Ghost effect - transition from invisible to chosen color
 	shell.color = INVISIBLE;
@@ -631,8 +660,8 @@ const strobeShell = (size=1) => {
 		glitter: 'light',
 		glitterColor: COLOR.White,
 		strobe: true,
-		strobeColor: Math.random() < 0.5 ? COLOR.White : null,
-		pistil: Math.random() < 0.5,
+		strobeColor: shellRandom() < 0.5 ? COLOR.White : null,
+		pistil: shellRandom() < 0.5,
 		pistilColor: makePistilColor(color)
 	};
 };
@@ -640,7 +669,7 @@ const strobeShell = (size=1) => {
 
 const palmShell = (size=1) => {
 	const color = randomColor();
-	const thick = Math.random() < 0.5;
+	const thick = shellRandom() < 0.5;
 	return {
 		shellSize: size,
 		color,
@@ -653,7 +682,7 @@ const palmShell = (size=1) => {
 
 const ringShell = (size=1) => {
 	const color = randomColor();
-	const pistil = Math.random() < 0.75;
+	const pistil = shellRandom() < 0.75;
 	return {
 		shellSize: size,
 		ring: true,
@@ -665,7 +694,7 @@ const ringShell = (size=1) => {
 		pistilColor: makePistilColor(color),
 		glitter: !pistil ? 'light' : '',
 		glitterColor: color === COLOR.Gold ? COLOR.Gold : COLOR.White,
-		streamers: Math.random() < 0.3
+		streamers: shellRandom() < 0.3
 	};
 	// return Object.assign({}, defaultShell, config);
 };
@@ -680,7 +709,7 @@ const crossetteShell = (size=1) => {
 		starDensity: 0.85,
 		color,
 		crossette: true,
-		pistil: Math.random() < 0.5,
+		pistil: shellRandom() < 0.5,
 		pistilColor: makePistilColor(color)
 	};
 };
@@ -691,7 +720,7 @@ const floralShell = (size=1) => ({
 	starDensity: 0.12,
 	starLife: 500 + size * 50,
 	starLifeVariation: 0.5,
-	color: Math.random() < 0.65 ? 'random' : (Math.random() < 0.15 ? randomColor() : [randomColor(), randomColor({ notSame: true })]),
+	color: shellRandom() < 0.65 ? 'random' : (shellRandom() < 0.15 ? randomColor() : [randomColor(), randomColor({ notSame: true })]),
 	floral: true
 });
 
@@ -719,7 +748,7 @@ const willowShell = (size=1) => ({
 
 const crackleShell = (size=1) => {
 	// favor gold
-	const color = Math.random() < 0.75 ? COLOR.Gold : randomColor();
+	const color = shellRandom() < 0.75 ? COLOR.Gold : randomColor();
 	return {
 		shellSize: size,
 		spreadSize: 380 + size * 75,
@@ -730,7 +759,7 @@ const crackleShell = (size=1) => {
 		glitterColor: COLOR.Gold,
 		color,
 		crackle: true,
-		pistil: Math.random() < 0.65,
+		pistil: shellRandom() < 0.65,
 		pistilColor: makePistilColor(color)
 	};
 };
@@ -745,14 +774,14 @@ const horsetailShell = (size=1) => {
 		starDensity: 0.9,
 		starLife: 2500 + size * 300,
 		glitter: 'medium',
-		glitterColor: Math.random() < 0.5 ? whiteOrGold() : color,
+		glitterColor: shellRandom() < 0.5 ? whiteOrGold() : color,
 		// Add strobe effect to white horsetails, to make them more interesting
 		strobe: color === COLOR.White
 	};
 };
 
 function randomShellName() {
-	return Math.random() < 0.5 ? 'Crysanthemum' : shellNames[(Math.random() * (shellNames.length - 1) + 1) | 0 ];
+	return Math.random() < 0.2 ? 'Crysanthemum' : MyMath.randomChoice(normalShellNames);
 }
 
 function randomShell(size) {
@@ -763,7 +792,8 @@ function randomShell(size) {
 }
 
 function shellFromConfig(size) {
-	return shellTypes[shellNameSelector()](size);
+	const name = shellNameSelector();
+	return name === 'Random' ? randomShell(size) : shellTypes[name](size);
 }
 
 // Get a random shell, not including processing intensive varients
@@ -782,8 +812,7 @@ function randomFastShell() {
 }
 
 
-const shellTypes = {
-	'Random': randomShell,
+const normalShellTypes = {
 	'Crackle': crackleShell,
 	'Crossette': crossetteShell,
 	'Crysanthemum': crysanthemumShell,
@@ -796,14 +825,13 @@ const shellTypes = {
 	'Strobe': strobeShell,
 	'Willow': willowShell
 };
+const normalShellNames = Object.keys(normalShellTypes);
+const shellTypes = { ...normalShellTypes, ...SpecialShells.create() };
 
-const shellNames = Object.keys(shellTypes);
+// Random is a local selection mode, never a launchable or network shell.
+const shellNames = ['Random', ...normalShellNames];
 
 function init() {
-	// Remove loading state
-	document.querySelector('.loading-init').remove();
-	appNodes.stageContainer.classList.remove('remove');
-	
 	// Populate dropdowns
 	function setOptionsForSelect(node, options) {
 		node.innerHTML = options.reduce((acc, opt) => acc += `<option value="${opt.value}">${opt.label}</option>`, '');
@@ -881,16 +909,23 @@ function getRandomShellSize() {
 }
 
 
-// Launches a shell from a user pointer event, based on state.config
-function launchShellFromConfig(event) {
-	const shell = new Shell(shellFromConfig(shellSizeSelector()));
-	const w = mainStage.width;
-	const h = mainStage.height;
-	
-	shell.launch(
-		event ? event.x / w : getRandomShellPositionH(),
-		event ? 1 - event.y / h : getRandomShellPositionV()
-	);
+// Only local presses choose a pool. Remote launches already carry their type.
+function launchShellFromConfig(event, remoteType, seed = Math.floor(Math.random() * 2 ** 32)) {
+	let type = remoteType ?? (event?.button === 2 ? MyMath.randomChoice(SpecialShells.names) : shellNameSelector());
+	if (!remoteType && type === 'Random') {
+		do {
+			type = randomShellName();
+		} while (IS_HEADER && fastShellBlacklist.includes(type));
+	}
+	if (!Object.hasOwn(shellTypes, type)) return;
+	const x = event ? event.x / mainStage.width : getRandomShellPositionH();
+	const y = event ? event.y / mainStage.height : 1 - getRandomShellPositionV();
+	withShellRandom(seededRandom(seed), () => {
+		const shell = new Shell(shellTypes[type](shellSizeSelector()));
+		shell.type = type;
+		shell.launch(x, 1 - y);
+	});
+	if (event && !remoteType) window.shareLaunch?.(x, y, type, seed);
 }
 
 
@@ -1120,10 +1155,15 @@ let activePointerCount = 0;
 let isUpdatingSpeed = false;
 
 function handlePointerStart(event) {
+	// Secondary presses never enter the drag or speed-control state.
+	if (event.button !== 0) {
+		if (event.button === 2 && event.onCanvas && isRunning()) launchShellFromConfig(event);
+		return;
+	}
 	activePointerCount++;
 
 	const btnSize = 50;
-	if (event.y < btnSize) {
+	if (event.y < btnSize && !appNodes.controls.classList.contains('remove')) {
 		if (event.x < btnSize) {
 			togglePause();
 			return;
@@ -1149,12 +1189,15 @@ function handlePointerStart(event) {
 }
 
 function handlePointerEnd(event) {
-	activePointerCount--;
+	if (event.button !== 0) return;
+	activePointerCount = Math.max(0, activePointerCount - 1);
 	isUpdatingSpeed = false;
 }
 
 function handlePointerMove(event) {
 	if (!isRunning()) return;
+	// Touch events have no mouse button mask and follow the normal drag path.
+	if (event.buttons !== undefined && !(event.buttons & 1)) return;
 	
 	if (isUpdatingSpeed) {
 		updateSpeedFromEvent(event);
@@ -1170,7 +1213,7 @@ function handleKeydown(event) {
 		togglePause();
 	}
 	// O
-	else if (event.keyCode === 79) {
+	else if (event.keyCode === 79 && !appNodes.menu.classList.contains('remove')) {
 		toggleMenu();
 	}
 	// Esc
@@ -1182,6 +1225,11 @@ function handleKeydown(event) {
 mainStage.addEventListener('pointerstart', handlePointerStart);
 mainStage.addEventListener('pointerend', handlePointerEnd);
 mainStage.addEventListener('pointermove', handlePointerMove);
+document.addEventListener('contextmenu', event => event.preventDefault());
+window.addEventListener('blur', () => {
+	activePointerCount = 0;
+	isUpdatingSpeed = false;
+});
 window.addEventListener('keydown', handleKeydown);
 
 
@@ -1516,11 +1564,11 @@ function createParticleArc(start, arcLength, count, randomness, particleFactory)
 		// Optimization: `angle=angle+angleDelta` vs. angle+=angleDelta
 		// V8 deoptimises with let compound assignment
 		for (let angle=start; angle<end; angle=angle+angleDelta) {
-			particleFactory(angle + Math.random() * angleDelta * randomness);
+			particleFactory(angle + shellRandom() * angleDelta * randomness);
 		}
 	} else {
 		for (let angle=start; angle>end; angle=angle+angleDelta) {
-			particleFactory(angle + Math.random() * angleDelta * randomness);
+			particleFactory(angle + shellRandom() * angleDelta * randomness);
 		}
 	}
 }
@@ -1560,12 +1608,12 @@ function createBurst(count, particleFactory, startAngle=0, arcLength=PI_2) {
 		const partsPerArc = partsPerFullRing * (arcLength / PI_2);
 		
 		const angleInc = PI_2 / partsPerFullRing;
-		const angleOffset = Math.random() * angleInc + startAngle;
+		const angleOffset = shellRandom() * angleInc + startAngle;
 		// Each particle needs a bit of randomness to improve appearance.
 		const maxRandomAngleOffset = angleInc * 0.33;
 		
 		for (let i=0; i<partsPerArc; i++) {
-			const randomAngleOffset = Math.random() * maxRandomAngleOffset;
+			const randomAngleOffset = shellRandom() * maxRandomAngleOffset;
 			let angle = angleInc * i + angleOffset + randomAngleOffset;
 			particleFactory(angle, ringSize);
 		}
@@ -1726,7 +1774,7 @@ class Shell {
 		// making comet "heavy" limits air drag
 		comet.heavy = true;
 		// comet spark trail
-		comet.spinRadius = MyMath.random(0.32, 0.85);
+		comet.spinRadius = 0.32 + 0.53 * shellRandom();
 		comet.sparkFreq = 32 / quality;
 		if (isHighQuality) comet.sparkFreq = 8;
 		comet.sparkLife = 320;
@@ -1742,12 +1790,13 @@ class Shell {
 		
 		// Randomly make comet "burn out" a bit early.
 		// This is disabled for horsetail shells, due to their very short airtime.
-		if (Math.random() > 0.4 && !this.horsetail) {
+		if (shellRandom() > 0.4 && !this.horsetail) {
 			comet.secondColor = INVISIBLE;
-			comet.transitionTime = Math.pow(Math.random(), 1.5) * 700 + 500;
+			comet.transitionTime = Math.pow(shellRandom(), 1.5) * 700 + 500;
 		}
 		
-		comet.onDeath = comet => this.burst(comet.x, comet.y);
+		const random = shellRandom;
+		comet.onDeath = comet => withShellRandom(random, () => this.burst(comet.x, comet.y));
 		
 		soundManager.playSound('lift');
 	}
@@ -1833,22 +1882,22 @@ class Shell {
 				angle,
 				speedMult * speed,
 				// add minor variation to star life
-				this.starLife + Math.random() * this.starLife * this.starLifeVariation,
+				this.starLife + shellRandom() * this.starLife * this.starLifeVariation,
 				this.horsetail ? this.comet && this.comet.speedX : 0,
 				this.horsetail ? this.comet && this.comet.speedY : -standardInitialSpeed
 			);
 	
 			if (this.secondColor) {
-				star.transitionTime = this.starLife * (Math.random() * 0.05 + 0.32);
+				star.transitionTime = this.starLife * (shellRandom() * 0.05 + 0.32);
 				star.secondColor = this.secondColor;
 			}
 
 			if (this.strobe) {
-				star.transitionTime = this.starLife * (Math.random() * 0.08 + 0.46);
+				star.transitionTime = this.starLife * (shellRandom() * 0.08 + 0.46);
 				star.strobe = true;
 				// How many milliseconds between switch of strobe state "tick". Note that the strobe pattern
 				// is on:off:off, so this is the "on" duration, while the "off" duration is twice as long.
-				star.strobeFreq = Math.random() * 20 + 40;
+				star.strobeFreq = shellRandom() * 20 + 40;
 				if (this.strobeColor) {
 					star.secondColor = this.strobeColor;
 				}
@@ -1862,12 +1911,15 @@ class Shell {
 				star.sparkLife = sparkLife;
 				star.sparkLifeVariation = sparkLifeVariation;
 				star.sparkColor = this.glitterColor;
-				star.sparkTimer = Math.random() * star.sparkFreq;
+				star.sparkTimer = shellRandom() * star.sparkFreq;
 			}
 		};
 		
 		
-		if (typeof this.color === 'string') {
+		if (this.pattern) {
+			this.pattern(x, y, speed);
+		}
+		else if (typeof this.color === 'string') {
 			if (this.color === 'random') {
 				color = null; // falsey value creates random color in starFactory
 			} else {
@@ -1876,8 +1928,8 @@ class Shell {
 			
 			// Rings have positional randomness, but are rotated randomly
 			if (this.ring) {
-				const ringStartAngle = Math.random() * Math.PI;
-				const ringSquash = Math.pow(Math.random(), 2) * 0.85 + 0.15;;
+				const ringStartAngle = shellRandom() * Math.PI;
+				const ringSquash = Math.pow(shellRandom(), 2) * 0.85 + 0.15;;
 				
 				createParticleArc(0, PI_2, this.starCount, 0, angle => {
 					// Create a ring, squashed horizontally
@@ -1894,7 +1946,7 @@ class Shell {
 						// apply near cubic falloff to speed (places more particles towards outside)
 						newSpeed,//speed,
 						// add minor variation to star life
-						this.starLife + Math.random() * this.starLife * this.starLifeVariation
+						this.starLife + shellRandom() * this.starLife * this.starLifeVariation
 					);
 					
 					if (this.glitter) {
@@ -1903,7 +1955,7 @@ class Shell {
 						star.sparkLife = sparkLife;
 						star.sparkLifeVariation = sparkLifeVariation;
 						star.sparkColor = this.glitterColor;
-						star.sparkTimer = Math.random() * star.sparkFreq;
+						star.sparkTimer = shellRandom() * star.sparkFreq;
 					}
 				});
 			}
@@ -1913,8 +1965,8 @@ class Shell {
 			}
 		}
 		else if (Array.isArray(this.color)) {
-			if (Math.random() < 0.5) {
-				const start = Math.random() * Math.PI;
+			if (shellRandom() < 0.5) {
+				const start = shellRandom() * Math.PI;
 				const start2 = start + Math.PI;
 				const arc = Math.PI;
 				color = this.color[0];
@@ -2049,7 +2101,7 @@ const Star = {
 		instance.speedY = Math.cos(angle) * speed + (speedOffY || 0);
 		instance.life = life;
 		instance.fullLife = life;
-		instance.spinAngle = Math.random() * PI_2;
+		instance.spinAngle = shellRandom() * PI_2;
 		instance.spinSpeed = 0.8;
 		instance.spinRadius = 0;
 		instance.sparkFreq = 0; // ms between spark emissions
@@ -2187,7 +2239,7 @@ const soundManager = {
 					.then(checkStatus)
 					.then(response => response.arrayBuffer())
 					.then(data => new Promise(resolve => {
-						this.ctx.decodeAudioData(data, resolve);
+						this.ctx.decodeAudioData(data, resolve, () => resolve(null));
 					}));
 
 				filePromises.push(promise);
@@ -2196,8 +2248,8 @@ const soundManager = {
 
 			Promise.all(filePromises)
 				.then(buffers => {
-					source.buffers = buffers;
-				});
+					source.buffers = buffers.filter(Boolean);
+				}).catch(() => {});
 		});
 
 		return Promise.all(allFilePromises);
@@ -2260,6 +2312,7 @@ const soundManager = {
 			throw new Error(`Sound of type "${type}" doesn't exist.`);
 		}
 		
+		if (!source.buffers?.length) return;
 		const initialVolume = source.volume;
 		const initialPlaybackRate = MyMath.random(
 			source.playbackRateMin,
@@ -2288,28 +2341,6 @@ const soundManager = {
 
 
 
-// Kick things off.
-
-function setLoadingStatus(status) {
-	document.querySelector('.loading-init__status').textContent = status;
-}
-
-// CodePen profile header doesn't need audio, just initialize.
-if (IS_HEADER) {
-	init();
-} else {
-	// Allow status to render, then preload assets and start app.
-	setLoadingStatus('Lighting Fuses');
-	setTimeout(() => {
-		soundManager.preload()
-		.then(
-			init,
-			reason => {
-				// Codepen preview doesn't like to load the audio, so just init to fix the preview for now.
-				init();
-				// setLoadingStatus('Error Loading Audio');
-				return Promise.reject(reason);
-			}
-		);
-	}, 0);
-}
+// Start immediately. Audio loads in the background.
+init();
+if (!IS_HEADER) soundManager.preload().catch(() => {});

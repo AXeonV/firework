@@ -42,16 +42,12 @@
 </div>
 <!-- App -->
 <div class="container">
-	<div class="loading-init">
-		<div class="loading-init__header">Loading</div>
-		<div class="loading-init__status">Assembling Shells</div>
-	</div>
-	<div class="stage-container remove">
+	<div class="stage-container">
 		<div class="canvas-container">
 			<canvas id="trails-canvas"></canvas>
 			<canvas id="main-canvas"></canvas>
 		</div>
-		<div class="controls">
+		<div class="controls remove">
 			<div class="btn pause-btn">
 				<svg fill="white" width="24" height="24">
 					<use href="#icon-pause" xlink:href="#icon-pause"></use>
@@ -68,7 +64,7 @@
 				</svg>
 			</div>
 		</div>
-		<div class="menu hide">
+		<div class="menu hide remove">
 			<div class="menu__inner-wrap">
 				<div class="btn btn--bright close-menu-btn">
 					<svg fill="white" width="24" height="24">
@@ -126,7 +122,7 @@
 			</div>
 		</div>
 	</div>
-	<div class="help-modal">
+	<div class="help-modal remove">
 		<div class="help-modal__overlay"></div>
 		<div class="help-modal__dialog">
 			<div class="help-modal__header"></div>
@@ -138,6 +134,7 @@
 <script src='./resources/fscreen@1.0.1.js'></script>
 <script src='./resources/Stage@0.1.4.js.js'></script>
 <script src='./resources/MyMath.js'></script>
+<script src="./special.js"></script>
 <script src="./script.js"></script>
 </body>
 </html>

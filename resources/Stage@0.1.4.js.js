@@ -241,7 +241,7 @@ const Stage = (function StageFactory(window, document, Ticker) {
 
 		Stage.stages.forEach(stage => {
 			const pos = Stage.windowToCanvas(stage.canvas, evt.clientX, evt.clientY);
-			stage.pointerEvent(type, pos.x / stage.dpr, pos.y / stage.dpr);
+			stage.pointerEvent(type, pos.x / stage.dpr, pos.y / stage.dpr, evt.button, evt.buttons);
 		});
 	};
 	Stage.touchHandler = function touchHandler(evt) {
@@ -251,7 +251,7 @@ const Stage = (function StageFactory(window, document, Ticker) {
 		let type = 'start';
 		if (evt.type === 'touchmove') {
 			type = 'move';
-		}else if (evt.type === 'touchend') {
+		}else if (evt.type === 'touchend' || evt.type === 'touchcancel') {
 			type = 'end';
 		}
 	
@@ -275,10 +275,12 @@ const Stage = (function StageFactory(window, document, Ticker) {
 	};
 
 	// dispatch a normalized pointer event on a specific stage
-	Stage.prototype.pointerEvent = function pointerEvent(type, x, y) {
+	Stage.prototype.pointerEvent = function pointerEvent(type, x, y, button = 0, buttons) {
 		// build event oject to dispatch
 		const evt = {
 			type: type,
+			button,
+			buttons,
 			x: x,
 			y: y
 		};
@@ -296,6 +298,7 @@ const Stage = (function StageFactory(window, document, Ticker) {
 	document.addEventListener('touchstart', Stage.touchHandler);
 	document.addEventListener('touchmove', Stage.touchHandler);
 	document.addEventListener('touchend', Stage.touchHandler);
+	document.addEventListener('touchcancel', Stage.touchHandler);
 
 
 	return Stage;
